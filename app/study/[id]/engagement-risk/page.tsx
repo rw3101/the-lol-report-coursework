@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TopNavbar } from "@/components/top-navbar";
 import { KpiTile } from "@/components/kpi-tile";
 import { ReportLoadForm } from "@/components/report-load-form";
 import {
@@ -935,7 +936,9 @@ export default async function StudyEngagementRiskPage({
   const highestRiskUser = getHighestRiskUser(report.user_summaries);
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-7xl space-y-6 rounded-2xl p-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1098,6 +1101,7 @@ export default async function StudyEngagementRiskPage({
           </article>
         )}
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

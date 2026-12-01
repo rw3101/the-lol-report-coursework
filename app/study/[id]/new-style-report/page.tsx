@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TopNavbar } from "@/components/top-navbar";
 import { LocalStudyWindow } from "@/components/local-study-window";
 import { ReportLoadForm } from "@/components/report-load-form";
 import { StudySelectWithFilter } from "@/components/study-select-with-filter";
@@ -866,7 +867,9 @@ export default async function NewStyleReportPage({
   );
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-7xl space-y-6 rounded-2xl p-6">
         <header className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -993,6 +996,7 @@ export default async function NewStyleReportPage({
           )}
         </section>
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

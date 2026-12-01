@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TopNavbar } from "@/components/top-navbar";
 import { DemographicBreakdownChart } from "@/components/demographic-breakdown-chart";
 import type { Database } from "@/src/types/supabase";
 import { createClient } from "@/utils/supabase/server";
@@ -453,7 +454,9 @@ export default async function DemographicBreakdownPage({
   }));
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-6xl space-y-6 rounded-2xl p-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -634,6 +637,7 @@ export default async function DemographicBreakdownPage({
           </>
         )}
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

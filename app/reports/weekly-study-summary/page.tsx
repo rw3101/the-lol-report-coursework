@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TopNavbar } from "@/components/top-navbar";
 import { WeeklyStudySummaryCharts } from "@/components/weekly-study-summary-charts";
 import type { Database, Tables } from "@/src/types/supabase";
 import {
@@ -11,6 +12,7 @@ import { createClient } from "@/utils/supabase/server";
 
 const DEFAULT_STUDY_LIMIT = 8;
 const MAX_STUDY_LIMIT = 52;
+const WEEK_OPTIONS_STUDY_LIMIT = 500;
 const QUERY_CHUNK_SIZE = 120;
 const QUERY_RETRY_ATTEMPTS = 3;
 const QUERY_RETRY_BASE_DELAY_MS = 150;
@@ -351,12 +353,19 @@ export default async function WeeklyStudySummaryPage({
 
   const supabase = await createClient();
   const loadedStudies = await getStudies(supabase, studyLimitResult.value);
-  const weekOptions = getWeekOptions(loadedStudies);
+  // The week dropdown is intentionally decoupled from "Studies to include" — it loads a much
+  // larger (effectively all) set of studies just to enumerate weeks, so older weeks still show
+  // up and work even when the limit above is small.
+  const allStudiesForWeekOptions =
+    studyLimitResult.value >= WEEK_OPTIONS_STUDY_LIMIT
+      ? loadedStudies
+      : await getStudies(supabase, WEEK_OPTIONS_STUDY_LIMIT);
+  const weekOptions = getWeekOptions(allStudiesForWeekOptions);
   const selectedWeek = params.week?.trim() ?? "";
   const isValidWeekSelection =
     selectedWeek !== "" && weekOptions.some((option) => option.value === selectedWeek);
   const studies = isValidWeekSelection
-    ? loadedStudies.filter((study) => {
+    ? allStudiesForWeekOptions.filter((study) => {
         const startMs = getStudyStartMs(study);
         return startMs !== null && getWeekStartMs(startMs).toString() === selectedWeek;
       })
@@ -397,14 +406,26 @@ export default async function WeeklyStudySummaryPage({
   }));
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-7xl space-y-6 rounded-2xl p-6">
-        <header className="flex flex-wrap items-start justify-between gap-4">
+        <header className="space-y-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="app-kicker text-xs font-semibold uppercase tracking-[0.24em]">
+                Humor Study Stats
+              </p>
+              <h1 className="text-2xl font-semibold">Weekly Humor Study Summary</h1>
+            </div>
+            <Link
+              href="/"
+              className="app-button inline-flex rounded-lg px-3 py-2 text-sm font-medium transition"
+            >
+              Home
+            </Link>
+          </div>
           <div className="space-y-2">
-            <p className="app-kicker text-xs font-semibold uppercase tracking-[0.24em]">
-              Humor Study Stats
-            </p>
-            <h1 className="text-2xl font-semibold">Weekly Humor Study Summary</h1>
             <p className="app-muted text-sm">
               Studies charted: {chartRows.length} | Generated at: {generatedAtUtc}
             </p>
@@ -451,8 +472,8 @@ export default async function WeeklyStudySummaryPage({
               </button>
             </form>
             <p className="app-muted text-xs">
-              The week picker only covers weeks within the loaded "Studies to include" window —
-              raise that number first to reach further back.
+              Picking a week loads that week&apos;s studies directly — &quot;Studies to
+              include&quot; only controls the default view when no week is selected.
             </p>
             {!studyLimitResult.isValid && params.limit ? (
               <p className="text-sm text-amber-700 dark:text-amber-300">
@@ -470,17 +491,11 @@ export default async function WeeklyStudySummaryPage({
               </p>
             ) : null}
           </div>
-
-          <Link
-            href="/"
-            className="app-button inline-flex rounded-lg px-3 py-2 text-sm font-medium transition"
-          >
-            Back to dashboard
-          </Link>
         </header>
 
         <WeeklyStudySummaryCharts data={chartRows} />
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

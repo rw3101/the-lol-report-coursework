@@ -2,6 +2,9 @@ import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { StudyComparisonChart } from "@/components/study-comparison-chart";
+import { StudySelectWithFilter } from "@/components/study-select-with-filter";
+import { TopNavbar } from "@/components/top-navbar";
+import { getStudyIdsWithVotes } from "@/utils/studies-with-votes";
 import type { Database, Tables } from "@/src/types/supabase";
 import {
   type StudyCaptionVoteEventRow,
@@ -534,6 +537,15 @@ export default async function StudyComparisonPage({
   const supabase = await createClient();
   const studies = await getStudies(supabase);
   const studyById = new Map(studies.map((study) => [study.id, study]));
+  const studyIdsWithVotes = await getStudyIdsWithVotes(
+    supabase,
+    studies.map((study) => study.id),
+  );
+  const studySelectOptions = studies.map((study) => ({
+    id: study.id,
+    label: getStudyLabel(study),
+    hasVotes: studyIdsWithVotes.has(study.id),
+  }));
   const defaultStudyAId = studies[0]?.id ?? null;
   const defaultStudyBId = studies.find((study) => study.id !== defaultStudyAId)?.id ?? null;
 
@@ -656,13 +668,25 @@ export default async function StudyComparisonPage({
       : [];
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-7xl space-y-6 rounded-2xl p-6">
         <header className="space-y-2">
-          <p className="app-kicker text-xs font-semibold uppercase tracking-[0.24em]">
-            Humor Study Stats
-          </p>
-          <h1 className="text-2xl font-semibold">Study-to-Study Comparison</h1>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="app-kicker text-xs font-semibold uppercase tracking-[0.24em]">
+                Humor Study Stats
+              </p>
+              <h1 className="text-2xl font-semibold">Study-to-Study Comparison</h1>
+            </div>
+            <Link
+              href="/"
+              className="app-button inline-flex rounded-lg px-3 py-2 text-sm font-medium transition"
+            >
+              Home
+            </Link>
+          </div>
           <p className="app-muted text-sm">
             Compare two studies using caption coverage and vote-derived humor metrics.
           </p>
@@ -673,36 +697,18 @@ export default async function StudyComparisonPage({
             Generated at: {generatedAtUtc}
           </p>
           <form method="get" className="flex flex-wrap items-end gap-3">
-            <label className="app-muted space-y-1 text-sm">
-              <span className="block">Study A</span>
-              <select
-                name="studyA"
-                defaultValue={selectedStudyA?.id.toString() ?? ""}
-                disabled={studies.length === 0}
-                className="app-input h-9 min-w-72 rounded-md px-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {studies.map((study) => (
-                  <option key={`study-a-${study.id}`} value={study.id}>
-                    {getStudyLabel(study)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="app-muted space-y-1 text-sm">
-              <span className="block">Study B</span>
-              <select
-                name="studyB"
-                defaultValue={selectedStudyB?.id.toString() ?? ""}
-                disabled={studies.length === 0}
-                className="app-input h-9 min-w-72 rounded-md px-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {studies.map((study) => (
-                  <option key={`study-b-${study.id}`} value={study.id}>
-                    {getStudyLabel(study)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <StudySelectWithFilter
+              name="studyA"
+              options={studySelectOptions}
+              defaultValue={selectedStudyA?.id.toString() ?? ""}
+              disabled={studies.length === 0}
+            />
+            <StudySelectWithFilter
+              name="studyB"
+              options={studySelectOptions}
+              defaultValue={selectedStudyB?.id.toString() ?? ""}
+              disabled={studies.length === 0}
+            />
             <button
               type="submit"
               disabled={studies.length < 2}
@@ -747,12 +753,6 @@ export default async function StudyComparisonPage({
               Select two distinct studies to run the comparison.
             </p>
           ) : null}
-          <Link
-            href="/"
-            className="app-button inline-flex rounded-lg px-3 py-2 text-sm font-medium transition"
-          >
-            Back to dashboard
-          </Link>
         </header>
 
         <section className="space-y-2">
@@ -809,6 +809,7 @@ export default async function StudyComparisonPage({
         ) : null}
 
       </section>
-    </main>
+      </main>
+    </div>
   );
 }

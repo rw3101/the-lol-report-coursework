@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { TopNavbar } from "@/components/top-navbar";
 import { StudyDetailCaptionGallery } from "./caption-gallery";
 import { StudyDetailVoteTimeFilter } from "./vote-time-filter";
 import {
@@ -832,7 +833,9 @@ export default async function StudyDetailPage({ params, searchParams }: StudyDet
     report.vote_distribution_rows.find((row) => row.vote_value === "didnt get it")?.percentage ?? 0;
 
   return (
-    <main className="page-shell min-h-screen p-6 text-foreground">
+    <div className="flex min-h-screen flex-col bg-background">
+      <TopNavbar />
+      <main className="page-shell flex-1 p-6 text-foreground">
       <section className="app-panel mx-auto w-full max-w-7xl space-y-6 rounded-2xl p-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -966,6 +969,7 @@ export default async function StudyDetailPage({ params, searchParams }: StudyDet
 
         <StudyDetailCaptionGallery captionRows={report.caption_rows} />
       </section>
-    </main>
+      </main>
+    </div>
   );
 }
