@@ -27,7 +27,9 @@ const COLORS = {
   grid: "rgba(148, 163, 184, 0.28)",
   axis: "#64748b",
   studyA: "#ec4899",
+  studyAActive: "#f472b6",
   studyB: "#38bdf8",
+  studyBActive: "#7dd3fc",
 };
 
 const formatPercentTick = (value: number) => `${value}%`;
@@ -64,6 +66,7 @@ export function StudyComparisonChart({
               domain={[0, 100]}
             />
             <Tooltip
+              cursor={false}
               formatter={(value, name) => [
                 `${Number(value).toFixed(2)}%`,
                 name === "studyA" ? studyALabel : studyBLabel,
@@ -74,8 +77,20 @@ export function StudyComparisonChart({
               formatter={(value) => (value === "studyA" ? studyALabel : studyBLabel)}
               wrapperStyle={{ fontSize: 12 }}
             />
-            <Bar dataKey="studyA" name="studyA" fill={COLORS.studyA} radius={[4, 4, 0, 0]} />
-            <Bar dataKey="studyB" name="studyB" fill={COLORS.studyB} radius={[4, 4, 0, 0]} />
+            <Bar
+              dataKey="studyA"
+              name="studyA"
+              fill={COLORS.studyA}
+              activeBar={{ fill: COLORS.studyAActive }}
+              radius={[4, 4, 0, 0]}
+            />
+            <Bar
+              dataKey="studyB"
+              name="studyB"
+              fill={COLORS.studyB}
+              activeBar={{ fill: COLORS.studyBActive }}
+              radius={[4, 4, 0, 0]}
+            />
           </BarChart>
         </ResponsiveContainer>
       </div>

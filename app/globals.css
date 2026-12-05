@@ -701,3 +701,52 @@ body {
     transform: translateY(0);
   }
 }
+
+/*
+ * Dual-handle date range slider: two overlapping native range inputs share one
+ * track. Each input is pointer-events:none except for its own thumb, which is
+ * pointer-events:auto — so both thumbs stay independently draggable even when
+ * they visually overlap, with no z-index juggling needed.
+ */
+.range-thumb-input {
+  pointer-events: none;
+}
+
+.range-thumb-input::-webkit-slider-runnable-track {
+  -webkit-appearance: none;
+  background: transparent;
+}
+
+.range-thumb-input::-moz-range-track {
+  background: transparent;
+}
+
+.range-thumb-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 0;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--background);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.range-thumb-input::-moz-range-thumb {
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--accent);
+  border: 2px solid var(--background);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.range-thumb-input:disabled::-webkit-slider-thumb,
+.range-thumb-input:disabled::-moz-range-thumb {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

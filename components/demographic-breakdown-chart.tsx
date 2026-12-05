@@ -24,6 +24,7 @@ const COLORS = {
   grid: "rgba(148, 163, 184, 0.28)",
   axis: "#64748b",
   bar: "#ec4899",
+  barActive: "#f472b6",
 };
 
 const formatPercentTick = (value: number) => `${value}%`;
@@ -74,8 +75,16 @@ export function DemographicBreakdownChart({
                 tick={{ fontSize: 12 }}
                 width={160}
               />
-              <Tooltip formatter={(value) => [`${Number(value).toFixed(1)}%`, "Upvote rate"]} />
-              <Bar dataKey="upvote_percentage" fill={COLORS.bar} radius={[0, 4, 4, 0]} />
+              <Tooltip
+                cursor={false}
+                formatter={(value) => [`${Number(value).toFixed(1)}%`, "Upvote rate"]}
+              />
+              <Bar
+                dataKey="upvote_percentage"
+                fill={COLORS.bar}
+                activeBar={{ fill: COLORS.barActive }}
+                radius={[0, 4, 4, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </div>

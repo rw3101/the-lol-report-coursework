@@ -34,8 +34,10 @@ const COLORS = {
   axis: "#64748b",
   weighted: "#ec4899",
   totalVotes: "#f97316",
+  totalVotesActive: "#fb923c",
   votesPerCaption: "#14b8a6",
-  withVotes: "#f43f5e",
+  captions: "#f43f5e",
+  captionsActive: "#fb7185",
   scatter: "#f59e0b",
 };
 
@@ -188,6 +190,7 @@ export function WeeklyStudySummaryCharts({ data }: WeeklyStudySummaryChartsProps
                   tickFormatter={(value) => Number(value).toFixed(1)}
                 />
                 <Tooltip
+                  cursor={false}
                   formatter={(value, name) => {
                     const dataKey = typeof name === "string" ? name : "";
                     if (dataKey === "votes_per_caption") {
@@ -210,13 +213,15 @@ export function WeeklyStudySummaryCharts({ data }: WeeklyStudySummaryChartsProps
                   yAxisId="left"
                   dataKey="total_votes"
                   fill={COLORS.totalVotes}
+                  activeBar={{ fill: COLORS.totalVotesActive }}
                   radius={[4, 4, 0, 0]}
                   barSize={24}
                 />
                 <Bar
                   yAxisId="left"
                   dataKey="caption_count"
-                  fill={COLORS.withVotes}
+                  fill={COLORS.captions}
+                  activeBar={{ fill: COLORS.captionsActive }}
                   radius={[4, 4, 0, 0]}
                   barSize={14}
                 />

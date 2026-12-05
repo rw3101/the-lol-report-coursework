@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { DateRangeSlider } from "@/components/date-range-slider";
 import { TopNavbar } from "@/components/top-navbar";
 import { WeeklyStudySummaryCharts } from "@/components/weekly-study-summary-charts";
 import type { Database, Tables } from "@/src/types/supabase";
@@ -10,25 +11,19 @@ import {
 } from "@/utils/study-vote-events";
 import { createClient } from "@/utils/supabase/server";
 
-const DEFAULT_STUDY_LIMIT = 8;
-const MAX_STUDY_LIMIT = 52;
-const WEEK_OPTIONS_STUDY_LIMIT = 500;
+const DEFAULT_STUDY_COUNT = 8;
+const ALL_STUDIES_QUERY_LIMIT = 500;
 const QUERY_CHUNK_SIZE = 120;
 const QUERY_RETRY_ATTEMPTS = 3;
 const QUERY_RETRY_BASE_DELAY_MS = 150;
 const QUERY_PAGE_SIZE = 1000;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MS_PER_WEEK = 7 * MS_PER_DAY;
 
 type WeeklyStudySummarySearchParams = Promise<{
-  limit?: string;
-  week?: string;
+  rangeStart?: string;
+  rangeEnd?: string;
 }>;
-
-type WeekOption = {
-  value: string;
-  label: string;
-  studyCount: number;
-};
 
 type WeeklyStudySummaryPageProps = {
   searchParams: WeeklyStudySummarySearchParams;
@@ -47,11 +42,6 @@ type StudySummary = Pick<
 type StudyCaptionMappingRow = Pick<Tables<"study_caption_mappings">, "id" | "study_id" | "caption_id">;
 
 type StudyVoteRow = Pick<StudyCaptionVoteEventRow, "study_caption_mapping_id" | "vote_value">;
-
-type NumberParamParseResult = {
-  value: number;
-  isValid: boolean;
-};
 
 type StudyMetric = {
   study: StudySummary;
@@ -145,24 +135,6 @@ const fetchRowsWithPagination = async <TRow,>({
 
 const roundScore = (value: number) => Number(value.toFixed(4));
 
-const parseBoundedInteger = (
-  rawValue: string | undefined,
-  fallback: number,
-  min: number,
-  max: number,
-): NumberParamParseResult => {
-  if (!rawValue) {
-    return { value: fallback, isValid: true };
-  }
-
-  const parsed = Number.parseInt(rawValue, 10);
-  if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    return { value: fallback, isValid: false };
-  }
-
-  return { value: parsed, isValid: true };
-};
-
 const getStudyStartMs = (study: StudySummary) => {
   const parsed = Date.parse(study.start_datetime_utc ?? study.created_datetime_utc);
   return Number.isFinite(parsed) ? parsed : null;
@@ -175,35 +147,16 @@ const getWeekStartMs = (ms: number) => {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - daysSinceMonday);
 };
 
-const formatWeekRangeLabel = (weekStartMs: number) => {
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
-  const weekEndMs = weekStartMs + 6 * MS_PER_DAY;
-  return `${formatter.format(new Date(weekStartMs))} - ${formatter.format(new Date(weekEndMs))}`;
-};
+const clamp = (value: number, min: number, max: number) =>
+  Math.min(Math.max(value, min), max);
 
-const getWeekOptions = (studies: StudySummary[]): WeekOption[] => {
-  const countByWeekStart = new Map<number, number>();
-  for (const study of studies) {
-    const startMs = getStudyStartMs(study);
-    if (startMs === null) {
-      continue;
-    }
-
-    const weekStartMs = getWeekStartMs(startMs);
-    countByWeekStart.set(weekStartMs, (countByWeekStart.get(weekStartMs) ?? 0) + 1);
+const parseOptionalTimestampMs = (rawValue: string | undefined): number | null => {
+  if (!rawValue) {
+    return null;
   }
 
-  return [...countByWeekStart.entries()]
-    .sort(([left], [right]) => right - left)
-    .map(([weekStartMs, studyCount]) => ({
-      value: weekStartMs.toString(),
-      label: `Week of ${formatWeekRangeLabel(weekStartMs)}`,
-      studyCount,
-    }));
+  const parsed = Number.parseInt(rawValue, 10);
+  return Number.isInteger(parsed) ? parsed : null;
 };
 
 const getChartStudyLabel = (study: StudySummary) => {
@@ -343,33 +296,57 @@ export default async function WeeklyStudySummaryPage({
   searchParams,
 }: WeeklyStudySummaryPageProps) {
   const params = await searchParams;
-  const studyLimitResult = parseBoundedInteger(
-    params.limit,
-    DEFAULT_STUDY_LIMIT,
-    1,
-    MAX_STUDY_LIMIT,
-  );
   const generatedAtUtc = new Date().toISOString();
 
   const supabase = await createClient();
-  const loadedStudies = await getStudies(supabase, studyLimitResult.value);
-  // The week dropdown is intentionally decoupled from "Studies to include" — it loads a much
-  // larger (effectively all) set of studies just to enumerate weeks, so older weeks still show
-  // up and work even when the limit above is small.
-  const allStudiesForWeekOptions =
-    studyLimitResult.value >= WEEK_OPTIONS_STUDY_LIMIT
-      ? loadedStudies
-      : await getStudies(supabase, WEEK_OPTIONS_STUDY_LIMIT);
-  const weekOptions = getWeekOptions(allStudiesForWeekOptions);
-  const selectedWeek = params.week?.trim() ?? "";
-  const isValidWeekSelection =
-    selectedWeek !== "" && weekOptions.some((option) => option.value === selectedWeek);
-  const studies = isValidWeekSelection
-    ? allStudiesForWeekOptions.filter((study) => {
+  // Loads (effectively) every study, just metadata — no vote joins — so the slider's bounds
+  // always span the full history regardless of how narrow a range is currently selected.
+  const allStudies = await getStudies(supabase, ALL_STUDIES_QUERY_LIMIT);
+  const studiesByWeekStartAsc = [...allStudies]
+    .map((study) => {
+      const startMs = getStudyStartMs(study);
+      return startMs === null ? null : { study, weekStartMs: getWeekStartMs(startMs) };
+    })
+    .filter((entry): entry is { study: StudySummary; weekStartMs: number } => entry !== null)
+    .sort((left, right) => left.weekStartMs - right.weekStartMs);
+
+  const minWeekStartMs = studiesByWeekStartAsc[0]?.weekStartMs ?? null;
+  const maxWeekStartMs = studiesByWeekStartAsc[studiesByWeekStartAsc.length - 1]?.weekStartMs ?? null;
+  const hasValidBounds = minWeekStartMs !== null && maxWeekStartMs !== null;
+
+  // Default range mirrors the old "8 most recent studies" default, rounded out to whole weeks.
+  const defaultRangeStartMs = hasValidBounds
+    ? (studiesByWeekStartAsc[Math.max(studiesByWeekStartAsc.length - DEFAULT_STUDY_COUNT, 0)]
+        ?.weekStartMs ?? minWeekStartMs)
+    : 0;
+  const defaultRangeEndMs = hasValidBounds ? maxWeekStartMs : 0;
+
+  const parsedRangeStartMs = parseOptionalTimestampMs(params.rangeStart);
+  const parsedRangeEndMs = parseOptionalTimestampMs(params.rangeEnd);
+  const hasInvalidRangeParam =
+    (params.rangeStart !== undefined && parsedRangeStartMs === null) ||
+    (params.rangeEnd !== undefined && parsedRangeEndMs === null);
+
+  const rangeStartMs =
+    hasValidBounds && parsedRangeStartMs !== null
+      ? clamp(getWeekStartMs(parsedRangeStartMs), minWeekStartMs, maxWeekStartMs)
+      : defaultRangeStartMs;
+  const rangeEndMsRaw =
+    hasValidBounds && parsedRangeEndMs !== null
+      ? clamp(getWeekStartMs(parsedRangeEndMs), minWeekStartMs, maxWeekStartMs)
+      : defaultRangeEndMs;
+  const rangeEndMs = Math.max(rangeEndMsRaw, rangeStartMs);
+
+  const studies = hasValidBounds
+    ? allStudies.filter((study) => {
         const startMs = getStudyStartMs(study);
-        return startMs !== null && getWeekStartMs(startMs).toString() === selectedWeek;
+        if (startMs === null) {
+          return false;
+        }
+        const weekStartMs = getWeekStartMs(startMs);
+        return weekStartMs >= rangeStartMs && weekStartMs <= rangeEndMs;
       })
-    : loadedStudies;
+    : [];
   const studyIds = studies.map((study) => study.id);
 
   const mappings = await getStudyCaptionMappings(supabase, studyIds);
@@ -435,59 +412,48 @@ export default async function WeeklyStudySummaryPage({
             <p className="app-muted text-sm">
               Weighted score formula: total upvotes / total votes.
             </p>
-            <form method="get" className="flex flex-wrap items-end gap-3">
-              <label className="app-muted space-y-1 text-sm">
-                <span className="block">Studies to include</span>
-                <input
-                  type="number"
-                  name="limit"
-                  min={1}
-                  max={MAX_STUDY_LIMIT}
-                  defaultValue={studyLimitResult.value}
-                  className="app-input h-9 w-40 rounded-md px-2 text-sm outline-none"
-                />
-              </label>
-              <label className="app-muted space-y-1 text-sm">
-                <span className="block">Week</span>
-                <select
-                  name="week"
-                  defaultValue={isValidWeekSelection ? selectedWeek : ""}
-                  disabled={weekOptions.length === 0}
-                  className="app-input h-9 min-w-56 rounded-md px-2 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <option value="">All weeks in window</option>
-                  {weekOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label} ({option.studyCount} {option.studyCount === 1 ? "study" : "studies"})
-                    </option>
-                  ))}
-                </select>
+            <form method="get" className="flex flex-wrap items-end gap-4">
+              <label className="app-muted min-w-70 max-w-md flex-1 space-y-1 text-sm">
+                <span className="block">Week range</span>
+                {hasValidBounds ? (
+                  <DateRangeSlider
+                    key={`${minWeekStartMs}-${maxWeekStartMs}-${rangeStartMs}-${rangeEndMs}`}
+                    startName="rangeStart"
+                    endName="rangeEnd"
+                    minMs={minWeekStartMs}
+                    maxMs={maxWeekStartMs}
+                    defaultStartMs={rangeStartMs}
+                    defaultEndMs={rangeEndMs}
+                    stepMs={MS_PER_WEEK}
+                    labelFormat="weekRange"
+                    presetWeeks={[4, 8]}
+                  />
+                ) : null}
               </label>
               <button
                 type="submit"
-                disabled={loadedStudies.length === 0}
+                disabled={!hasValidBounds}
                 className="app-button h-9 rounded-md px-3 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60"
               >
-                Refresh
+                Apply range
               </button>
             </form>
             <p className="app-muted text-xs">
-              Picking a week loads that week&apos;s studies directly — &quot;Studies to
-              include&quot; only controls the default view when no week is selected.
+              Drag either end to widen or narrow the range of weeks, then Apply — studies charted
+              are every study that started within those weeks.
             </p>
-            {!studyLimitResult.isValid && params.limit ? (
+            {hasInvalidRangeParam ? (
               <p className="text-sm text-amber-700 dark:text-amber-300">
-                Invalid `limit` value. Using default of {DEFAULT_STUDY_LIMIT}.
+                Invalid week range. Using the default range instead.
               </p>
             ) : null}
-            {selectedWeek !== "" && !isValidWeekSelection ? (
-              <p className="text-sm text-amber-700 dark:text-amber-300">
-                Selected week isn&apos;t in the current window. Showing all loaded studies instead.
-              </p>
-            ) : null}
-            {loadedStudies.length === 0 ? (
+            {allStudies.length === 0 ? (
               <p className="text-sm text-amber-700 dark:text-amber-300">
                 No studies were found in the `studies` table.
+              </p>
+            ) : studies.length === 0 ? (
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                No studies started within the selected week range.
               </p>
             ) : null}
           </div>
